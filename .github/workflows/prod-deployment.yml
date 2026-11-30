@@ -3,8 +3,8 @@ concurrency: production
 on:
   workflow_dispatch:
     inputs:
-      image_sha:
-        description: 'Image SHA ID (optional), default is git sha'
+      image_tag:
+        description: 'Image tag (optional), e.g. main-4e0c11f. Default: image of the latest commit on main'
         type: string
         required: false
 
@@ -16,165 +16,93 @@ jobs:
   deploy_main:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - id: generate-image-tag
-        name: Generate Image Tag
-        run: |
-          head_ref="${GITHUB_HEAD_REF//\//-}"
-          ref_name="${head_ref:-${GITHUB_REF_NAME/main/latest}}"
-          echo "imageTag=${ref_name#v}" >> $GITHUB_ENV
+      - uses: actions/checkout@v4
 
-      - uses: actions/checkout@v2
+      - name: Generate Image Name
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          tag="${IMAGE_TAG:-main-${GITHUB_SHA::7}}"           # default: same tag the QA main build created, e.g. main-4e0c11f
+          if [[ ! "$tag" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+            echo "Invalid image tag: $tag"; exit 1
+          fi
+          echo "image=ghcr.io/${{ github.repository }}:$tag" >> "$GITHUB_ENV"
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check that the image exists
+        run: |
+          docker manifest inspect "${{ env.image }}" > /dev/null \
+            || { echo "Image not found: ${{ env.image }}"; exit 1; }
+          echo "Deploying ${{ env.image }}"
 
       - name: Set up Kubernetes config
         run: |
           mkdir -p .kube
           echo "${{ env.KUBECONFIG_FILE }}" > $KUBECONFIG
 
-      - name: Create Kubernetes secret for ONTOPORTAL_APIKEY
+      - name: Create Kubernetes secret api-gateway-secrets
+        env:
+          ONTOPORTAL_APIKEY: ${{ secrets.ONTOPORTAL_APIKEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          OIDC_CLIENT_SECRET: ${{ secrets.OIDC_CLIENT_SECRET }}
+          AGROPORTAL_API_KEY: ${{ vars.AGROPORTAL_API_KEY }}
+          EARTHPORTAL_API_KEY: ${{ vars.EARTHPORTAL_API_KEY }}
+          BIODIVPORTAL_API_KEY: ${{ vars.BIODIVPORTAL_API_KEY }}
+          ECOPORTAL_API_KEY: ${{ vars.ECOPORTAL_API_KEY }}
+          LOVPORTAL_API_KEY: ${{ vars.LOVPORTAL_API_KEY }}
+          BIOPORTAL_API_KEY: ${{ vars.BIOPORTAL_API_KEY }}
         run: |
-          kubectl create secret generic ontoportal-secret \
-            --from-literal=ONTOPORTAL_APIKEY=${{ secrets.ONTOPORTAL_APIKEY }} \
+          kubectl create secret generic api-gateway-secrets \
+            --from-literal=ONTOPORTAL_APIKEY="$ONTOPORTAL_APIKEY" \
+            --from-literal=ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=OIDC_CLIENT_SECRET="$OIDC_CLIENT_SECRET" \
+            --from-literal=AGROPORTAL_API_KEY="$AGROPORTAL_API_KEY" \
+            --from-literal=EARTHPORTAL_API_KEY="$EARTHPORTAL_API_KEY" \
+            --from-literal=BIODIVPORTAL_API_KEY="$BIODIVPORTAL_API_KEY" \
+            --from-literal=ECOPORTAL_API_KEY="$ECOPORTAL_API_KEY" \
+            --from-literal=LOVPORTAL_API_KEY="$LOVPORTAL_API_KEY" \
+            --from-literal=BIOPORTAL_API_KEY="$BIOPORTAL_API_KEY" \
             --namespace='ts4nfdi' \
             --dry-run=client -o yaml | kubectl apply -f -
 
-      - name: Create Kubernetes secret for ADMIN_PASSWORD
+      - name: Create Kubernetes configmap api-gateway-config
+        env:
+          OIDC_CLIENT_ID: ${{ vars.OIDC_CLIENT_ID }}
+          OIDC_AUTHORITY: ${{ vars.OIDC_AUTHORITY }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          OIDC_AUTHORIZATION_ENDPOINT: ${{ vars.OIDC_AUTHORIZATION_ENDPOINT }}
+          OIDC_TOKEN_ENDPOINT: ${{ vars.OIDC_TOKEN_ENDPOINT }}
+          OIDC_USERINFO_ENDPOINT: ${{ vars.OIDC_USERINFO_ENDPOINT }}
+          OIDC_END_SESSION_ENDPOINT: ${{ vars.OIDC_END_SESSION_ENDPOINT }}
+          OIDC_JWK_SET_URI: ${{ vars.OIDC_JWK_SET_URI }}
+          MATOMO_ENABLED: ${{ vars.MATOMO_ENABLED }}
+          MATOMO_URL: ${{ vars.MATOMO_URL }}
+          MATOMO_SITE_ID: ${{ vars.MATOMO_SITE_ID }}
         run: |
-          kubectl create secret generic admin-password \
-            --from-literal=ADMIN_PASSWORD=${{ secrets.ADMIN_PASSWORD }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for JWT_SECRET
-        run: |
-          kubectl create secret generic jwt-secret \
-            --from-literal=JWT_SECRET=${{ secrets.JWT_SECRET }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for OIDC_CLIENT_SECRET
-        run: |
-          kubectl create secret generic oidc-client-secret \
-            --from-literal=OIDC_CLIENT_SECRET=${{ secrets.OIDC_CLIENT_SECRET }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_CLIENT_ID
-        run: |
-          kubectl create configmap oidc-client-id \
-            --from-literal=OIDC_CLIENT_ID=${{ vars.OIDC_CLIENT_ID }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_AUTHORITY
-        run: |
-          kubectl create configmap oidc-authority \
-            --from-literal=OIDC_AUTHORITY=${{ vars.OIDC_AUTHORITY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_ISSUER
-        run: |
-          kubectl create configmap oidc-issuer \
-            --from-literal=OIDC_ISSUER=${{ vars.OIDC_ISSUER }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_AUTHORIZATION_ENDPOINT
-        run: |
-          kubectl create configmap oidc-authorization-endpoint \
-            --from-literal=OIDC_AUTHORIZATION_ENDPOINT=${{ vars.OIDC_AUTHORIZATION_ENDPOINT }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_TOKEN_ENDPOINT
-        run: |
-          kubectl create configmap oidc-token-endpoint \
-            --from-literal=OIDC_TOKEN_ENDPOINT=${{ vars.OIDC_TOKEN_ENDPOINT }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_USERINFO_ENDPOINT
-        run: |
-          kubectl create configmap oidc-userinfo-endpoint \
-            --from-literal=OIDC_USERINFO_ENDPOINT=${{ vars.OIDC_USERINFO_ENDPOINT }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_END_SESSION_ENDPOINT
-        run: |
-          kubectl create configmap oidc-end-session-endpoint \
-            --from-literal=OIDC_END_SESSION_ENDPOINT=${{ vars.OIDC_END_SESSION_ENDPOINT }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for OIDC_JWK_SET_URI
-        run: |
-          kubectl create configmap oidc-jwk-set-uri \
-            --from-literal=OIDC_JWK_SET_URI=${{ vars.OIDC_JWK_SET_URI }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for MATOMO_ENABLED
-        run: |
-          kubectl create configmap matomo-enabled \
-            --from-literal=MATOMO_ENABLED=${{ vars.MATOMO_ENABLED }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for MATOMO_URL
-        run: |
-          kubectl create configmap matomo-url \
-            --from-literal=MATOMO_URL=${{ vars.MATOMO_URL }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes configmap for MATOMO_SITE_ID
-        run: |
-          kubectl create configmap matomo-site-id \
-            --from-literal=MATOMO_SITE_ID=${{ vars.MATOMO_SITE_ID }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for AGROPORTAL_API_KEY
-        run: |
-          kubectl create secret generic agroportal-api-key \
-            --from-literal=AGROPORTAL_API_KEY=${{ vars.AGROPORTAL_API_KEY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for BIOPORTAL_API_KEY
-        run: |
-          kubectl create secret generic bioportal-api-key \
-            --from-literal=BIOPORTAL_API_KEY=${{ vars.BIOPORTAL_API_KEY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for BIODIVPORTAL_API_KEY
-        run: |
-          kubectl create secret generic biodivportal-api-key \
-            --from-literal=BIODIVPORTAL_API_KEY=${{ vars.BIODIVPORTAL_API_KEY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for EARTHPORTAL_API_KEY
-        run: |
-          kubectl create secret generic earthportal-api-key \
-            --from-literal=EARTHPORTAL_API_KEY=${{ vars.EARTHPORTAL_API_KEY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -   
-
-      - name: Create Kubernetes secret for ECOPORTAL_API_KEY
-        run: |
-          kubectl create secret generic ecoportal-api-key \
-            --from-literal=ECOPORTAL_API_KEY=${{ vars.ECOPORTAL_API_KEY }} \
-            --namespace='ts4nfdi' \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Create Kubernetes secret for LOVPORTAL_API_KEY
-        run: |
-          kubectl create secret generic lovportal-api-key \
-            --from-literal=LOVPORTAL_API_KEY=${{ vars.LOVPORTAL_API_KEY }} \
+          kubectl create configmap api-gateway-config \
+            --from-literal=OIDC_CLIENT_ID="$OIDC_CLIENT_ID" \
+            --from-literal=OIDC_AUTHORITY="$OIDC_AUTHORITY" \
+            --from-literal=OIDC_ISSUER="$OIDC_ISSUER" \
+            --from-literal=OIDC_AUTHORIZATION_ENDPOINT="$OIDC_AUTHORIZATION_ENDPOINT" \
+            --from-literal=OIDC_TOKEN_ENDPOINT="$OIDC_TOKEN_ENDPOINT" \
+            --from-literal=OIDC_USERINFO_ENDPOINT="$OIDC_USERINFO_ENDPOINT" \
+            --from-literal=OIDC_END_SESSION_ENDPOINT="$OIDC_END_SESSION_ENDPOINT" \
+            --from-literal=OIDC_JWK_SET_URI="$OIDC_JWK_SET_URI" \
+            --from-literal=MATOMO_ENABLED="$MATOMO_ENABLED" \
+            --from-literal=MATOMO_URL="$MATOMO_URL" \
+            --from-literal=MATOMO_SITE_ID="$MATOMO_SITE_ID" \
             --namespace='ts4nfdi' \
             --dry-run=client -o yaml | kubectl apply -f -
 
@@ -191,7 +119,7 @@ jobs:
               --namespace='ts4nfdi' \
               --set-json='ingress.dns="terminology.services.base4nfdi.de"'  \
               --set-json='ingress.redirectDns="ts.services.base4nfdi.de"'  \
-              --set-json='images.backend="ghcr.io/${{ github.repository }}:${{ inputs.image_sha || github.sha }}"'  \
+              --set-json='images.backend="${{ env.image }}"'  \
               --set-json='postgres.logical_backup="true"'  \
               --set-json='postgres.number_instances_postgres="2"'  \
               --set-json='postgres.volume_size="10Gi"'  \

@@ -1,0 +1,175 @@
+name: CI/CD QA (main)
+
+on:
+  push:
+    branches:
+      - "main"
+    tags:
+      - "*"
+  pull_request:
+    branches:
+      - "main"
+
+env:
+  KUBECONFIG: .kube/config
+  KUBECONFIG_FILE: ${{ secrets.KUBECONFIG }}
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    name: "Build Image"
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      # e.g. ghcr.io/ts4nfdi/api-gateway:main-4e0c11f
+      image: ghcr.io/${{ github.repository }}:${{ steps.generate-image-tag.outputs.uniqueTag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # on PRs build the branch itself, not GitHub's merge commit
+
+      - id: generate-image-tag
+        name: Generate Image Tag
+        run: |
+          branch="${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"       # pull request branch, otherwise pushed branch or tag
+          tag="${branch//\//-}"                               # replace / with -
+          tag="${tag:0:100}"                                  # image tags are limited to 128 characters
+          sha="$(git rev-parse HEAD)"                         # checked out commit (PR head on pull requests)
+          uniqueTag="$tag-${sha::7}"                          # e.g. main-4e0c11f
+          echo "imageTag=$tag" >> "$GITHUB_ENV"               # store for build step
+          echo "uniqueTag=$uniqueTag" >> "$GITHUB_ENV"        # store for build step
+          echo "uniqueTag=$uniqueTag" >> "$GITHUB_OUTPUT"     # store for deploy step
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Build with Gradle (includes tests)
+        run: ./gradlew clean build
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ./
+          file: ./Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ env.imageTag }} 
+            ghcr.io/${{ github.repository }}:${{ env.uniqueTag }}
+            ghcr.io/${{ github.repository }}:${{ github.event.pull_request.head.sha || github.sha }}
+
+  prepare_secrets:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Kubernetes config
+        run: |
+          mkdir -p .kube
+          echo "${{ env.KUBECONFIG_FILE }}" > $KUBECONFIG
+
+      - name: Create Kubernetes secret api-gateway-secrets
+        env:
+          ONTOPORTAL_APIKEY: ${{ secrets.ONTOPORTAL_APIKEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          OIDC_CLIENT_SECRET: ${{ secrets.OIDC_CLIENT_SECRET }}
+          AGROPORTAL_API_KEY: ${{ vars.AGROPORTAL_API_KEY }}
+          EARTHPORTAL_API_KEY: ${{ vars.EARTHPORTAL_API_KEY }}
+          BIODIVPORTAL_API_KEY: ${{ vars.BIODIVPORTAL_API_KEY }}
+          ECOPORTAL_API_KEY: ${{ vars.ECOPORTAL_API_KEY }}
+          LOVPORTAL_API_KEY: ${{ vars.LOVPORTAL_API_KEY }}
+          BIOPORTAL_API_KEY: ${{ vars.BIOPORTAL_API_KEY }}
+        run: |
+          kubectl create secret generic api-gateway-secrets \
+            --from-literal=ONTOPORTAL_APIKEY="$ONTOPORTAL_APIKEY" \
+            --from-literal=ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+            --from-literal=JWT_SECRET="$JWT_SECRET" \
+            --from-literal=OIDC_CLIENT_SECRET="$OIDC_CLIENT_SECRET" \
+            --from-literal=AGROPORTAL_API_KEY="$AGROPORTAL_API_KEY" \
+            --from-literal=EARTHPORTAL_API_KEY="$EARTHPORTAL_API_KEY" \
+            --from-literal=BIODIVPORTAL_API_KEY="$BIODIVPORTAL_API_KEY" \
+            --from-literal=ECOPORTAL_API_KEY="$ECOPORTAL_API_KEY" \
+            --from-literal=LOVPORTAL_API_KEY="$LOVPORTAL_API_KEY" \
+            --from-literal=BIOPORTAL_API_KEY="$BIOPORTAL_API_KEY" \
+            --namespace='ts4nfdi' \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Create Kubernetes configmap api-gateway-config
+        env:
+          OIDC_CLIENT_ID: ${{ vars.OIDC_CLIENT_ID }}
+          OIDC_AUTHORITY: ${{ vars.OIDC_AUTHORITY }}
+          OIDC_ISSUER: ${{ vars.OIDC_ISSUER }}
+          OIDC_AUTHORIZATION_ENDPOINT: ${{ vars.OIDC_AUTHORIZATION_ENDPOINT }}
+          OIDC_TOKEN_ENDPOINT: ${{ vars.OIDC_TOKEN_ENDPOINT }}
+          OIDC_USERINFO_ENDPOINT: ${{ vars.OIDC_USERINFO_ENDPOINT }}
+          OIDC_END_SESSION_ENDPOINT: ${{ vars.OIDC_END_SESSION_ENDPOINT }}
+          OIDC_JWK_SET_URI: ${{ vars.OIDC_JWK_SET_URI }}
+          MATOMO_ENABLED: ${{ vars.MATOMO_ENABLED }}
+          MATOMO_URL: ${{ vars.MATOMO_URL }}
+          MATOMO_SITE_ID: ${{ vars.MATOMO_SITE_ID }}
+        run: |
+          kubectl create configmap api-gateway-config \
+            --from-literal=OIDC_CLIENT_ID="$OIDC_CLIENT_ID" \
+            --from-literal=OIDC_AUTHORITY="$OIDC_AUTHORITY" \
+            --from-literal=OIDC_ISSUER="$OIDC_ISSUER" \
+            --from-literal=OIDC_AUTHORIZATION_ENDPOINT="$OIDC_AUTHORIZATION_ENDPOINT" \
+            --from-literal=OIDC_TOKEN_ENDPOINT="$OIDC_TOKEN_ENDPOINT" \
+            --from-literal=OIDC_USERINFO_ENDPOINT="$OIDC_USERINFO_ENDPOINT" \
+            --from-literal=OIDC_END_SESSION_ENDPOINT="$OIDC_END_SESSION_ENDPOINT" \
+            --from-literal=OIDC_JWK_SET_URI="$OIDC_JWK_SET_URI" \
+            --from-literal=MATOMO_ENABLED="$MATOMO_ENABLED" \
+            --from-literal=MATOMO_URL="$MATOMO_URL" \
+            --from-literal=MATOMO_SITE_ID="$MATOMO_SITE_ID" \
+            --namespace='ts4nfdi' \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+  deploy:
+    needs: [build, prepare_secrets]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Kubernetes config
+        run: |
+          mkdir -p .kube
+          echo "${{ env.KUBECONFIG_FILE }}" > $KUBECONFIG
+
+      - name: Deploy to Kubernetes
+        uses: stefanprodan/kube-tools@v1
+        with:
+          helmv3: 3.12.0
+          command: |
+            kubectl get nodes
+            helmv3 repo add api-gateway-deployment https://ts4nfdi.github.io/api-gateway-deployment/
+            helmv3 repo update
+            helmv3 upgrade ts4nfdi-api-gateway \
+              --install \
+              --namespace='ts4nfdi' \
+              --set-json='ingress.dns="tsag.qa.km.k8s.zbmed.de"'  \
+              --set-json='images.backend="${{ needs.build.outputs.image }}"'  \
+              --set-json='postgres.logical_backup="false"'  \
+              --set-json='postgres.number_instances_postgres="1"'  \
+              --set-json='postgres.volume_size="2Gi"'  \
+              --set-json='number_instances_backend="1"'  \
+              api-gateway-deployment/api-gateway
