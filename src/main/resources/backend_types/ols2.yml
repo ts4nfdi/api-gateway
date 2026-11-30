@@ -79,6 +79,10 @@ endpoints:
         name: lang
         type: string
         default: en
+      query:
+        name: search
+        type: stringAsterisk
+        optional: true
     responseMapping:
       nestedJson: elements
       page: page

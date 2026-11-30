@@ -80,6 +80,16 @@ endpoints:
     responseMapping:
       <<: *artefact
 
+  metadata:
+    path: /voc
+    responseMapping:
+      <<: *artefact
+    parameters:
+      query:
+        name: notation
+        type: string
+        optional: true
+
   resource_details:
     caseInsensitive: false
     path: /voc # jskos v2 does not support filtering by notation only by URI

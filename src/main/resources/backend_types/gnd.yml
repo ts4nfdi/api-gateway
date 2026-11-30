@@ -81,6 +81,11 @@ endpoints:
     responseMapping:
       <<: *artefact
 
+  metadata:
+    path: localData # means locally hardcoded values
+    responseMapping:
+      <<: *artefact
+
   resource_details:
     path: localData # means locally hardcoded values
     responseMapping:

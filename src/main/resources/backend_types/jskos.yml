@@ -58,18 +58,15 @@ endpoints:
   resources:
     path: /voc
     parameters:
-      lang:
-        name: languages
-        type: commaList
-        optional: true
       size:
         name: limit
         type: integer
         default: 50
-      offset:
-        name: offset
-        type: integer
-        optional: true
+    responseMapping:
+      <<: *artefact
+
+  metadata:
+    path: /voc
     responseMapping:
       <<: *artefact
 

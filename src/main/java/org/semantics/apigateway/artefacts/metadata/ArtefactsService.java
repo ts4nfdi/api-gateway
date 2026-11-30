@@ -35,7 +35,7 @@ public class ArtefactsService extends AbstractEndpointService {
         String endpoint = "resources";
         try {
             return
-                    findAllArtefacts(params, optionalParameters, currentUser, accessor)
+                    findAllArtefacts(endpoint, params, optionalParameters, currentUser, accessor)
                             .thenApply(data -> transformJsonLd(data, params))
                             .thenApply(data -> addTerminologyStatistics(data, params))
                             .thenApply(data -> transformForTargetDbSchema(data, params.getTargetDbSchema(), endpoint)).get();
@@ -61,8 +61,9 @@ public class ArtefactsService extends AbstractEndpointService {
 
 
     public Object searchMetadata(String query, CommonRequestParams params, Map<RequestParameter, String> optionalParameters, ApiAccessor accessor) {
-        String endpoint = "resources";
-        return findAllArtefacts(params, optionalParameters, null, accessor)
+        String endpoint = "metadata";
+        optionalParameters.put(RequestParameter.query, query);
+        return findAllArtefacts(endpoint, params, optionalParameters, null, accessor)
                 .thenApply(data -> filterOutByQuery(query, data))
                 .thenApply(x -> transformJsonLd(x, params))
                 .thenApply(data -> addTerminologyStatistics(data, params))
@@ -144,8 +145,7 @@ public class ArtefactsService extends AbstractEndpointService {
         return data;
     }
 
-    private CompletableFuture<AggregatedApiResponse> findAllArtefacts(CommonRequestParams params, Map<RequestParameter, String> optionalParameters, User currentUser, ApiAccessor accessor) {
-        String endpoint = "resources";
+    private CompletableFuture<AggregatedApiResponse> findAllArtefacts(String endpoint, CommonRequestParams params, Map<RequestParameter, String> optionalParameters, User currentUser, ApiAccessor accessor) {
         String database = params.getDatabase();
         TerminologyCollection collection = collectionService.getCurrentUserCollection(params.getCollectionId(), currentUser);
 
