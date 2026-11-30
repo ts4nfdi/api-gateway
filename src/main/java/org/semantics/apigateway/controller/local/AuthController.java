@@ -12,6 +12,8 @@ import org.semantics.apigateway.service.auth.AuthService;
 import org.semantics.apigateway.service.auth.JwtUtil;
 import org.semantics.apigateway.service.auth.OidcAuthService;
 import org.semantics.apigateway.service.auth.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -39,6 +41,9 @@ import java.util.concurrent.CompletableFuture;
 @Tag(name = "Authentication")
 @RequiredArgsConstructor
 public class AuthController {
+  
+  private static final Logger logger = LoggerFactory.getLogger(AuthController.class);
+  
   
   private final AuthenticationManager authenticationManager;
   private final JwtUtil jwtUtil;
@@ -153,6 +158,8 @@ public class AuthController {
   public AuthResponse loginSsoUser(@RequestBody SsoLoginRequest loginRequest) {
     Jwt verifiedIdToken = oidcAuthService.verifyIdToken(loginRequest.getId_token());
     String subject = verifiedIdToken.getSubject();
+    
+    logger.info("Logged in user with subject ID {}", subject);
     
     Jwt verifiedAccessToken = oidcAuthService.verifyAccessToken(loginRequest.getAccess_token());
     
