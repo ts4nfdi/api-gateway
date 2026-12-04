@@ -1,13 +1,18 @@
 name: CI/CD QA (feature branch)
 
-# Started manually: builds the given branch and deploys it to a single shared
-# "feature" slot on the QA cluster. The last started run wins.
+# Started manually: builds the given branch and deploys it to a "feature" slot
+# on the QA cluster, identified by the given slot name. Runs using the same
+# slot name overwrite each other; the last started run wins.
 
 on:
   workflow_dispatch:
     inputs:
       branch:
         description: 'Branch to build and deploy, e.g. feature/my-change'
+        type: string
+        required: true
+      slot:
+        description: 'Slot name appended to helm release and DNS name, e.g. my-change -> tsag-feat-my-change.qa.km.k8s.zbmed.de (lowercase letters, digits and -, max. 20 characters)'
         type: string
         required: true
 
@@ -26,7 +31,20 @@ jobs:
     outputs:
       # e.g. ghcr.io/ts4nfdi/api-gateway:feature-my-change-4e0c11f
       image: ghcr.io/${{ github.repository }}:${{ steps.generate-image-tag.outputs.uniqueTag }}
+      # validated slot name, e.g. my-change
+      slot: ${{ steps.validate-slot.outputs.slot }}
     steps:
+      - id: validate-slot
+        name: Validate Slot Name
+        env:
+          SLOT: ${{ inputs.slot }}
+        run: |
+          # used in the helm release name (max. 53 characters) and as part of a DNS label
+          if [[ ! "$SLOT" =~ ^[a-z0-9]([a-z0-9-]{0,18}[a-z0-9])?$ ]]; then
+            echo "Invalid slot name: '$SLOT' (lowercase letters, digits and -, must start and end with a letter or digit, max. 20 characters)"; exit 1
+          fi
+          echo "slot=$SLOT" >> "$GITHUB_OUTPUT"               # store for deploy step
+
       - name: Checkout code
         uses: actions/checkout@v4
         with:
@@ -165,10 +183,10 @@ jobs:
             kubectl get nodes
             helmv3 repo add api-gateway-deployment https://ts4nfdi.github.io/api-gateway-deployment/
             helmv3 repo update
-            helmv3 upgrade ts4nfdi-api-gateway-feature \
+            helmv3 upgrade ts4nfdi-api-gateway-feature-${{ needs.build.outputs.slot }} \
               --install \
               --namespace='ts4nfdi' \
-              --set-json='ingress.dns="tsag-feat.qa.km.k8s.zbmed.de"'  \
+              --set-json='ingress.dns="tsag-feat-${{ needs.build.outputs.slot }}.qa.km.k8s.zbmed.de"'  \
               --set-json='images.backend="${{ needs.build.outputs.image }}"'  \
               --set-json='postgres.logical_backup="false"'  \
               --set-json='postgres.number_instances_postgres="1"'  \
