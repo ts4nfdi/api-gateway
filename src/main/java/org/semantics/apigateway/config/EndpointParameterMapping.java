@@ -2,6 +2,8 @@ package org.semantics.apigateway.config;
 
 import lombok.*;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.function.Function;
 
@@ -25,7 +27,11 @@ public class EndpointParameterMapping {
     commaList(x -> x.name + "=" + String.join(",", x.value.split(","))),
     pipeList(x -> x.name + "=" + String.join("|", x.value.split(","))),
     jsonList(x -> x.name + "=" + "[" + String.join(",", x.value.split(",")) + "]"),
-    repeatedKeyList(x -> String.join("&", Arrays.stream(x.value.split(",")).sequential().map(s -> x.name + "=" + s).toList()));
+    repeatedKeyList(x -> String.join("&", Arrays.stream(x.value.split(",")).sequential().map(s -> x.name + "=" + s).toList())),
+    // Reconciliation API (e.g. Getty): name={"q0":{"query":"<value>","type":"/all"}}, pre-encoded because of the braces
+    reconcileQuery(x -> x.name + "=" + URLEncoder.encode(
+            "{\"q0\":{\"query\":\"" + x.value.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"type\":\"/all\"}}",
+            StandardCharsets.UTF_8).replace("+", "%20"));
     
     private Function<Parameter, String> serializer;
     

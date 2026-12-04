@@ -78,6 +78,11 @@
       "type": "nerc",
       "name": "nerc",
       "url": "https://vocab.nerc.ac.uk"
+    },
+    {
+      "type": "getty",
+      "name": "getty",
+      "url": "https://services.getty.edu/vocab/reconcile"
     }
   ]
 }

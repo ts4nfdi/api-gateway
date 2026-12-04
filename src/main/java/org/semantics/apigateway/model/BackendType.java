@@ -10,4 +10,5 @@ public enum BackendType {
     jskos2,
     mod,
     nerc,
+    getty,
 }

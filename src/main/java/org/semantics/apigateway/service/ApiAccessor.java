@@ -128,7 +128,13 @@ public class ApiAccessor {
                 restTemplate.setInterceptors(Collections.singletonList(new UriDecodingInterceptor()));
             }
             
-            response = restTemplate.exchange(uri.toString(), HttpMethod.GET, entity, Object.class);
+            // reconcileQuery is already URL-encoded -> pass a java.net.URI so RestTemplate neither expands {..} nor re-encodes
+            boolean preEncoded = urlConfig != null && urlConfig.parameterMappings() != null
+                    && urlConfig.parameterMappings().values().stream()
+                    .anyMatch(m -> m.getType() == EndpointParameterMapping.Type.reconcileQuery);
+            response = preEncoded
+                    ? restTemplate.exchange(uri.toURI(), HttpMethod.GET, entity, Object.class)
+                    : restTemplate.exchange(uri.toString(), HttpMethod.GET, entity, Object.class);
 
             long endTime = System.currentTimeMillis();
             long responseTime = endTime - startTime;

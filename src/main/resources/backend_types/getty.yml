@@ -1,0 +1,58 @@
+name: getty
+
+pagination:
+  type: none
+
+models:
+  artefact: &artefact
+    label: Getty Vocabularies
+    iri: https://vocab.getty.edu
+    type: "http://www.w3.org/2002/07/owl#Ontology"
+    descriptions: "The Getty Vocabularies (AAT, TGN, ULAN) contain structured terminology for art, architecture, decorative arts, archival materials, visual surrogates, conservation, and bibliographic materials."
+    sourceUrl: https://vocab.getty.edu
+    synonyms: "AAT;TGN;ULAN"
+    version: "Not specified"
+    license: "ODC-By 1.0"
+    contactPoint: "https://www.getty.edu/research/tools/vocabularies/"
+    creator: "Getty Research Institute"
+    publisher: "J. Paul Getty Trust"
+    identifier: "https://vocab.getty.edu"
+    keywords: "art;architecture;places;artists"
+    landingPage: "https://www.getty.edu/research/tools/vocabularies/"
+    language: "en"
+    shortForm: Getty
+    status: production
+    hasFormat: "json;ttl;rdf/xml"
+    accessRights: public
+  searchResult: &searchResult
+    label: name
+    iri: id                # full IRI, prefixed by GettyTransformer
+    sourceUrl: id
+    ontology: vocabulary   # aat | tgn | ulan, set by GettyTransformer
+    shortForm: shortId     # e.g. 300198841, set by GettyTransformer
+
+endpoints:
+  search:
+    path: /
+    parameters:
+      query:
+        name: queries
+        type: reconcileQuery   # -> queries={"q0":{"query":"<term>","type":"/all"}}
+    responseMapping:
+      nestedJson: q0
+      key: result
+      <<: *searchResult
+
+  resources:
+    path: localData # means locally hardcoded values
+    responseMapping:
+      <<: *artefact
+  resource_details:
+    path: localData # means locally hardcoded values
+    responseMapping:
+      <<: *artefact
+
+  concept_details:
+    path: localData # means locally hardcoded values
+    responseMapping:
+      <<: *artefact

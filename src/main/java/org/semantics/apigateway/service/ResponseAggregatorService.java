@@ -1,7 +1,9 @@
 package org.semantics.apigateway.service;
 
 import lombok.Getter;
+import org.semantics.apigateway.api.GettyTransformer;
 import org.semantics.apigateway.config.DatabaseConfig;
+import org.semantics.apigateway.model.BackendType;
 import org.semantics.apigateway.model.responses.AggregatedResourceBody;
 import org.semantics.apigateway.model.responses.ApiResponse;
 import org.semantics.apigateway.model.responses.TransformedApiResponse;
@@ -134,6 +136,9 @@ public class ResponseAggregatorService {
     // Process individual map items into AggregatedResourceBody
     private AggregatedResourceBody processItem(Map<String, Object> item, DatabaseConfig config, String endpoint, Map<RequestParameter, String> originalQueryParameters) {
         try {
+            if (BackendType.getty.toString().equals(config.getDatabase())) {
+                item = new GettyTransformer().transformItem(item);
+            }
             return AggregatedResourceBody.fromMap(item, config, endpoint, originalQueryParameters, getClazz().getDeclaredConstructor().newInstance());
         } catch (Exception e) {
             e.printStackTrace();
