@@ -35,7 +35,7 @@ public class ArtefactsServiceTest extends ApplicationTestAbstract {
     public void testGetAllArtefacts() {
         AggregatedApiResponse response = (AggregatedApiResponse) artefactsService.getArtefacts(new CommonRequestParams(), null, apiAccessor);
         int index;
-        int size = 1029;
+        int size = 1030;
         List<Map<String, Object>> responseList = response.getCollection();
 
 
@@ -60,7 +60,7 @@ public class ArtefactsServiceTest extends ApplicationTestAbstract {
         assertMapEquality(response, createColiConc(), size, index);
 
         assertThat(responseList.stream().map(x -> x.get("source_name")).distinct().sorted().toArray())
-                .isEqualTo(new String[]{"agroportal", "agrovoc", "coli-conc", "dante", "ebi", "gnd"});
+                .isEqualTo(new String[]{"agroportal", "agrovoc", "coli-conc", "dante", "ebi", "getty", "gnd"});
     }
 
 
