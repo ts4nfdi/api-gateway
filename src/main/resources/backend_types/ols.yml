@@ -13,8 +13,8 @@ models:
     ontology: ontologyId
     sourceUrl: _links->self->href
     version: config->version
-    synonyms: synonym
     shortForm: ontologyId
+    language: languages
 
   term: &term
     label: label
