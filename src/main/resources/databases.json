@@ -13,6 +13,12 @@
       "apiKey": "${EARTHPORTAL_API_KEY}"
     },
     {
+      "type": "bioportal",
+      "name": "bioportal",
+      "url": "https://data.bioontology.org",
+      "apiKey": "${BIOPORTAL_API_KEY}"
+    },
+    {
       "type": "ontoportal",
       "name": "biodivportal",
       "url": "https://data.biodivportal.gfbio.org",
