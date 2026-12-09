@@ -61,7 +61,7 @@ public class DatabaseConfig {
     }
 
     public boolean isOls() {
-        return getDatabase().equals(BackendType.ols.toString()) || getDatabase().equals(BackendType.ols2.toString());
+        return getDatabase().equals(BackendType.ols.toString());
     }
 
     public boolean isOls2() {

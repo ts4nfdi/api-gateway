@@ -282,7 +282,7 @@ endpoints:
       hasChildren: hasDirectChildren
 
   concept_tree:
-    path: /v2/ontologies/{artefact}/classes/{resourceUri}/hierarchicalAncestors
+    path: /v2/ontologies/{artefact}/classes/{resourceUri}/hierarchicalDescendants
     caseInsensitive: false
     parameters:
       page:

@@ -21,7 +21,6 @@ import java.util.*;
 @Service
 public class ArtefactsDataTreeService extends AbstractEndpointService {
 
-
     public ArtefactsDataTreeService(ConfigurationLoader configurationLoader, CacheManager cacheManager, JsonLdTransform transform, ResponseTransformerService responseTransformerService, CollectionService collectionService) {
         super(configurationLoader, cacheManager, transform, responseTransformerService, collectionService, RDFResource.class);
     }
@@ -65,6 +64,8 @@ public class ArtefactsDataTreeService extends AbstractEndpointService {
         }
 
         return findAll(artefactId, finalUri, endpoint, params, accessor, currentUser)
+                .thenApply(data -> transformForTargetDbSchema(data, params.getTargetDbSchema(), endpoint))
+                // TODO subsume the two below under the one above
                 .thenApply(data -> databaseConfig.isOls() ? buildOlsTree(data, artefactId, resourceUri, params, currentUser) : data)
                 .thenApply(data -> databaseConfig.isOntoPortal() ? transformAllNestedChildren(data, databaseConfig, endpoint, new HashMap<>()) : data);
     }

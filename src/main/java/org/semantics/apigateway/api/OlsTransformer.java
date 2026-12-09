@@ -60,7 +60,6 @@ public class OlsTransformer implements DatabaseTransformer {
         return transformedItem;
     }
 
-
     @Override
     public Map<String, Object> constructResponse(List<Map<String, Object>> transformedResults, String mappingKey, boolean list, boolean paginate, int page, long totalCount, Map<String, SortedSet<String>> unsupportedParameters) {
         Map<String, Object> response = new HashMap<>();

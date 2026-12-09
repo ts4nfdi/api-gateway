@@ -93,7 +93,7 @@ public abstract class AbstractEndpointService {
         }
     }
 
-    private Map<String, SortedSet<String>> getStructuredUnsupportedParameters(AggregatedApiResponse data) {
+    protected Map<String, SortedSet<String>> getStructuredUnsupportedParameters(AggregatedApiResponse data) {
         HashMap<String, SortedSet<String>> unsupportedParams = new HashMap<>();
         for (ApiResponse originalResponse : data.getOriginalResponses()) {
             var unsupportedParamsForResponse = originalResponse.getUnsupportedParams();
@@ -215,11 +215,15 @@ public abstract class AbstractEndpointService {
     protected AggregatedApiResponse singleResponse(TransformedApiResponse transformedResponse, CommonRequestParams
             commonRequestParams) {
         if (transformedResponse == null) {
-            return new AggregatedApiResponse();
+            AggregatedApiResponse emptyResponse = new AggregatedApiResponse();
+            emptyResponse.setList(false);
+            emptyResponse.setOriginalResponses(Collections.singletonList(transformedResponse.getOriginalResponse()));
+            return emptyResponse;
         }
 
         AggregatedApiResponse aggregatedApiResponse = flattenResponseList(transformedResponse, commonRequestParams);
         aggregatedApiResponse.setList(false);
+        aggregatedApiResponse.setOriginalResponses(Collections.singletonList(transformedResponse.getOriginalResponse()));
 
         return aggregatedApiResponse;
     }
@@ -433,10 +437,16 @@ public abstract class AbstractEndpointService {
 
         if (a == null) {
             a = apiResponse.stream().filter(x -> !x.getCollection().isEmpty())
-                    .findFirst().orElse(null);
+                    .findFirst().orElse(emptyResponse(apiResponse.get(0).getOriginalResponse()));
         }
 
         return a;
+    }
+    
+    private TransformedApiResponse emptyResponse(ApiResponse original) {
+        TransformedApiResponse emptyResponse = new TransformedApiResponse();
+        emptyResponse.setOriginalResponse(original);
+        return emptyResponse;
     }
 
     protected CompletableFuture<AggregatedApiResponse> paginatedListBase(String artefactId, String resourceUri, String endpoint, Map<RequestParameter, String> apiParameters, CommonRequestParams params,
