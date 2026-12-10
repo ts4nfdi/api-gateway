@@ -25,13 +25,14 @@ public class OlsTransformer implements DatabaseTransformer {
         Map<String, Object> transformedItem = new HashMap<>();
 
         mapping.inverseMapping().forEach((transformedKey, ourKey) -> {
-
+          if (!"key".equals(ourKey) && !"nestedJson".equals(ourKey)) {
             Object value = item.get(ourKey);
             if (value == null) {
-                value = item.get(toSnakeCaseRegex(ourKey));
+              value = item.get(toSnakeCaseRegex(ourKey));
             }
-
+            
             MappingTransformer.itemValueSetter(transformedItem, transformedKey, value);
+          }
         });
         
         Map<String, List<String>> annotations = (Map<String, List<String>>) transformedItem.get("annotation");
