@@ -7,6 +7,7 @@ import org.semantics.apigateway.artefacts.data.ArtefactsDataService;
 import org.semantics.apigateway.artefacts.metadata.ArtefactsService;
 import org.semantics.apigateway.artefacts.search.SearchService;
 import org.semantics.apigateway.model.CommonRequestParams;
+import org.semantics.apigateway.model.TargetDbSchema;
 import org.semantics.apigateway.model.responses.AggregatedApiResponse;
 import org.semantics.apigateway.model.user.User;
 import org.semantics.apigateway.service.auth.AuthService;
@@ -60,7 +61,12 @@ public class Ols3Controller {
     } catch (NumberFormatException e) {
     }
     
-    AggregatedApiResponse response = searchService.performSearch(query + "*", allParams.get("ontology"), "ols", allParams.get("collectionId"), false, timeout);
+    CommonRequestParams params = new CommonRequestParams();
+    params.setTargetDbSchema(TargetDbSchema.ols);
+    params.setCollectionId(allParams.get("collectionId"));
+    params.setShowResponseConfiguration(false);
+    params.setTimeout(timeout);
+    AggregatedApiResponse response = searchService.performSearch(query + "*", params, null, null, allParams.get("ontology"));
     return response.getCollection().get(0);
   }
   

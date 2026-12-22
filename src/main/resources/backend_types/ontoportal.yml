@@ -70,6 +70,10 @@ endpoints:
       apiKey:
         name: apikey
         type: string
+      artefact:
+        name: ontologies
+        type: commaList
+        optional: true
     responseMapping:
       nestedJson: collection
       collectionFilter: ontologies
