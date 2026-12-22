@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.semantics.apigateway.artefacts.search.SearchService;
+import org.semantics.apigateway.controller.ols.Ols3Controller;
 import org.semantics.apigateway.model.CommonRequestParams;
 import org.semantics.apigateway.model.RDFResource;
 import org.semantics.apigateway.model.TargetDbSchema;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 @ExtendWith(MockitoExtension.class)
 @AutoConfigureMockMvc
@@ -70,6 +73,20 @@ public class SearchServiceTest extends ApplicationTestAbstract {
         List<Map<String, Object>> responseList = (List<Map<String, Object>>) ((Map<String, Object>) response.get("response")).get("docs");
 
         assertThat(responseList).hasSize(100);
+    }
+
+    @Test
+    public void testOlsOntologyIsNotADatabase() {
+        SearchService service = spy(searchService);
+        doReturn(apiAccessor).when(service).getAccessor(null);
+        Ols3Controller controller = new Ols3Controller(service, null, null, null);
+
+        Map<?, ?> result = (Map<?, ?>) controller.performDynFederatedSearchInOLSTargetDBSchema(
+                Map.of("q", "plant", "ontology", "BIOLINK, sweet"));
+        List<?> docs = (List<?>) ((Map<?, ?>) result.get("response")).get("docs");
+
+        assertThat(docs.stream().map(doc -> (String) ((Map<?, ?>) doc).get("ontology_name")).toList())
+                .containsOnly("biolink", "SWEET");
     }
 
     @Test

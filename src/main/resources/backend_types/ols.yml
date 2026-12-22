@@ -36,6 +36,10 @@ endpoints:
       query:
         name: q
         type: string
+      artefact:
+        name: ontology
+        type: commaList
+        optional: true
     responseMapping:
       nestedJson: response
       collectionFilter: ontology

@@ -16,6 +16,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +53,15 @@ public class SearchService extends AbstractEndpointService {
             CommonRequestParams params,
             User currentUser,
             ApiAccessor accessor) {
+        return performSearch(query, params, currentUser, accessor, null);
+    }
+
+    public AggregatedApiResponse performSearch(
+            String query,
+            CommonRequestParams params,
+            User currentUser,
+            ApiAccessor accessor,
+            String ontology) {
         String endpoint = "search";
         String database = params.getDatabase();
         TargetDbSchema targetDbSchema = params.getTargetDbSchema();
@@ -61,11 +71,21 @@ public class SearchService extends AbstractEndpointService {
         
         HashMap<RequestParameter, String> requestParameters = new HashMap<>(Map.of(RequestParameter.query, query));
         
+        List<String> ontologies = ontology == null ? List.of() : Arrays.stream(ontology.split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .toList();
+        // Collections already set backend filters. Only forward simple IDs as raw query parameters.
+        if (collection == null && !ontologies.isEmpty() && ontologies.stream().allMatch(id -> id.matches("[a-zA-Z0-9._-]+"))) {
+            requestParameters.put(RequestParameter.artefact, String.join(",", ontologies));
+        }
+
         try {
             return accessor.get(requestParameters)
                     .thenApply(data -> this.transformApiResponses(data, endpoint, requestParameters))
                     .thenApply(transformedData -> flattenResponseList(transformedData, params, collection))
                     .thenApply(data -> filterOutByCollection(collection, data))
+                    .thenApply(data -> filterByOntology(data, ontologies))
                     .thenApply(data -> reIndexResults(query, data))
                     .thenApply(x -> transformJsonLd(x, params))
                     .thenApply(data -> transformForTargetDbSchema(data, targetDbSchema, endpoint))
@@ -76,6 +96,17 @@ public class SearchService extends AbstractEndpointService {
         }
     }
     
+    // Some backends cannot filter by ontology. Check normalized results before the top-100 cutoff.
+    private static AggregatedApiResponse filterByOntology(AggregatedApiResponse data, List<String> ontologies) {
+        if (!ontologies.isEmpty()) {
+            data.setCollection(data.getCollection().stream()
+                    .filter(item -> item.get("ontology") instanceof String id
+                            && ontologies.stream().anyMatch(id::equalsIgnoreCase))
+                    .toList());
+        }
+        return data;
+    }
+
     public AggregatedApiResponse suggestConcepts(
             String artifactId,
             String query,
